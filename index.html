@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual hull 3D demo</title>
+<meta name="claude:search" content="An interactive 3D demo of how a visual hull carves out an object shape using the silhouettes from several cameras. Add cameras one at a time and watch green voxels get carved away until the remaining shape wraps a red glass pig model; drag to rotate. Like a space carving animation from a computer vision class.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm classroom demo
+   IDEA: a carving stand with cameras cutting around it
+   PICTURE: the 3D scene fills the first screen
+   COLOUR: white ground, teal voxels, coral pig, amber cameras
+   TYPE / LAYOUT: Inter, one column, buttons above the scene */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121615);--ink:light-dark(#18201e,#e6ece9);--mut:light-dark(#5a6662,#9aa8a3);--line:light-dark(#dfe5e2,#2a3331);--soft:light-dark(#f2f6f4,#1a201f);--teal:light-dark(#0f6e56,#5dcaa5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Inter",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1000px;margin:0 auto;padding:32px max(4vw,16px) 40px}
+h1{font-size:clamp(26px,4.5vw,38px);line-height:1.1;margin:0 0 8px}
+.lead{font-weight:700;margin:0 0 18px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+#info{color:var(--mut);font-size:15px;font-variant-numeric:tabular-nums}
+#v{width:100%;height:min(62vh,560px);min-height:340px;background:var(--soft);border-radius:12px;cursor:grab;touch-action:none}
+.leg{color:var(--mut);font-size:14.5px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Visual hull: carving with silhouettes</h1>
+<p class="lead">Each camera only sees the outline of the glass object and carves away all space outside that outline. Whatever is left after every camera has cut is the rough shape.</p>
+<div class="bar"><button id="add">Add a camera</button><button id="reset">Reset</button><span id="info"></span></div>
+<div id="v" role="img" aria-label="3D scene: cameras carving the visual hull of a glass pig"></div>
+<p class="leg">Green voxels = what is left (the visual hull). Red = the true pig. Yellow = cameras. Drag to rotate.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const box=document.getElementById('v');
+if(!window.THREE){box.textContent='The 3D library did not load. Try refreshing the page.'}else{
+const H=()=>box.clientHeight,rd=new THREE.WebGLRenderer({antialias:true,alpha:true});
+rd.setPixelRatio(window.devicePixelRatio);rd.setSize(box.clientWidth,H());box.appendChild(rd.domElement);
+const sc=new THREE.Scene(),cm=new THREE.PerspectiveCamera(40,box.clientWidth/H(),0.1,100);cm.position.set(0,1.5,8);cm.lookAt(0,0,0);
+sc.add(new THREE.AmbientLight(0xffffff,0.6));const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(3,5,4);sc.add(dl);
+const root=new THREE.Group();sc.add(root);
+const inside=(x,y,z)=>{
+if(x*x+(y/0.55)**2+(z/0.6)**2<=1)return true;
+if((x-1.05)**2+(y-0.15)**2+z*z<=0.1764)return true;
+if((x-1.5)**2+(y-0.05)**2+z*z<=0.0324)return true;
+for(const lx of[-0.5,0.5])for(const lz of[-0.3,0.3])if((x-lx)**2+(z-lz)**2<=0.0169&&y>=-0.95&&y<=-0.3)return true;
+return false};
+const pm=new THREE.MeshLambertMaterial({color:0xD85A30});
+const part=(g,x,y,z,sx,sy,sz)=>{const m=new THREE.Mesh(g,pm);m.position.set(x,y,z);m.scale.set(sx,sy,sz);root.add(m)};
+part(new THREE.SphereGeometry(1,32,16),0,0,0,1,0.55,0.6);
+part(new THREE.SphereGeometry(0.42,24,12),1.05,0.15,0,1,1,1);
+part(new THREE.SphereGeometry(0.18,16,8),1.5,0.05,0,1,1,1);
+for(const lx of[-0.5,0.5])for(const lz of[-0.3,0.3])part(new THREE.CylinderGeometry(0.13,0.13,0.65,12),lx,-0.625,lz,1,1,1);
+const N=24,lo=-1.7,st=3.6/N,vox=[];
+for(let i=0;i<N;i++)for(let j=0;j<N;j++)for(let k=0;k<N;k++)vox.push([lo+(i+0.5)*st,lo+(j+0.5)*st,lo+(k+0.5)*st]);
+const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(st*0.92,st*0.92,st*0.92),new THREE.MeshLambertMaterial({color:0x1D9E75,transparent:true,opacity:0.28,depthWrite:false}),vox.length);
+root.add(mesh);
+const dirs=[[0,0,1],[1,0,0],[0,1,0],[1,0,1],[1,0,-1],[1,1,0],[0,1,1],[-1,1,0]].map(d=>new THREE.Vector3(d[0],d[1],d[2]).normalize());
+const camM=new THREE.MeshLambertMaterial({color:0xEF9F27});
+let alive,n,objs=[];
+const hit=(p,d)=>{for(let t=-3.5;t<=3.5;t+=0.04)if(inside(p[0]+d.x*t,p[1]+d.y*t,p[2]+d.z*t))return true;return false};
+const draw=()=>{const m=new THREE.Matrix4();let c=0;
+for(let i=0;i<vox.length;i++)if(alive[i]){m.makeTranslation(vox[i][0],vox[i][1],vox[i][2]);mesh.setMatrixAt(c++,m)}
+mesh.count=c;mesh.instanceMatrix.needsUpdate=true;
+document.getElementById('info').textContent='Cameras: '+n+'   Voxels left: '+c;
+document.getElementById('add').textContent=n>=dirs.length?'All cameras used':'Add a camera'};
+const reset=()=>{alive=vox.map(()=>true);n=0;objs.forEach(o=>root.remove(o));objs=[];draw()};
+const addCam=()=>{if(n>=dirs.length)return;const d=dirs[n];
+for(let i=0;i<vox.length;i++)if(alive[i]&&!hit(vox[i],d))alive[i]=false;
+const g=new THREE.Group(),b=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.25,0.25),camM);b.position.copy(d.clone().multiplyScalar(3.2));g.add(b);
+g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([d.clone().multiplyScalar(3.0),new THREE.Vector3(0,0,0)]),new THREE.LineBasicMaterial({color:0xEF9F27})));
+root.add(g);objs.push(g);n++;draw()};
+document.getElementById('add').onclick=addCam;
+document.getElementById('reset').onclick=reset;
+reset();
+let dr=false,px=0,py=0,ry=0.6,rx=0.25,auto=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+box.addEventListener('pointerdown',e=>{dr=true;auto=false;px=e.clientX;py=e.clientY;box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(!dr)return;ry+=(e.clientX-px)*0.01;rx=Math.max(-1.4,Math.min(1.4,rx+(e.clientY-py)*0.01));px=e.clientX;py=e.clientY});
+box.addEventListener('pointerup',()=>{dr=false});
+const ro=new ResizeObserver(()=>{rd.setSize(box.clientWidth,H());cm.aspect=box.clientWidth/H();cm.updateProjectionMatrix()});ro.observe(box);
+const loop=()=>{if(auto)ry+=0.004;root.rotation.set(rx,ry,0);rd.render(sc,cm);requestAnimationFrame(loop)};loop();
+}
+}
+</script>
+</body>
+</html>
